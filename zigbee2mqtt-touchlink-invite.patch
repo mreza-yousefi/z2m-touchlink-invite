@@ -1,0 +1,147 @@
+diff --git a/lib/extension/bridge.ts b/lib/extension/bridge.ts
+index e48b10b..62a6780 100644
+--- a/lib/extension/bridge.ts
++++ b/lib/extension/bridge.ts
+@@ -49,6 +49,7 @@ export default class Bridge extends Extension {
+         backup: this.backup,
+         "touchlink/factory_reset": this.touchlinkFactoryReset,
+         "touchlink/identify": this.touchlinkIdentify,
++        "touchlink/invite": this.touchlinkInvite,
+         "install_code/add": this.installCodeAdd,
+         "touchlink/scan": this.touchlinkScan,
+         health_check: this.healthCheck,
+@@ -420,6 +421,17 @@ export default class Bridge extends Extension {
+         return utils.getResponse(message, {ieee_address: message.ieee_address, channel: message.channel});
+     }
+ 
++    @bind async touchlinkInvite(message: KeyValue | string): Promise<Zigbee2MQTTResponse<"bridge/response/touchlink/invite">> {
++        if (typeof message !== "object" || message.ieee_address === undefined || message.channel === undefined) {
++            throw new Error("Invalid payload");
++        }
++
++        logger.info(`Start Touchlink invite of '${message.ieee_address}' on channel ${message.channel}`);
++        await this.zigbee.touchlinkInvite(message.ieee_address, message.channel);
++        logger.info(`Touchlink invite sent to '${message.ieee_address}', device should now join the network and be interviewed`);
++        return utils.getResponse(message, {ieee_address: message.ieee_address, channel: message.channel});
++    }
++
+     @bind async touchlinkFactoryReset(message: KeyValue | string): Promise<Zigbee2MQTTResponse<"bridge/response/touchlink/factory_reset">> {
+         let result = false;
+         let payload: Zigbee2MQTTAPI["bridge/response/touchlink/factory_reset"] = {};
+diff --git a/lib/types/api.ts b/lib/types/api.ts
+index fc0b21e..f9fdb78 100644
+--- a/lib/types/api.ts
++++ b/lib/types/api.ts
+@@ -942,6 +942,16 @@ export interface Zigbee2MQTTAPI {
+         channel: number;
+     };
+ 
++    "bridge/request/touchlink/invite": {
++        ieee_address: string;
++        channel: number;
++    };
++
++    "bridge/response/touchlink/invite": {
++        ieee_address: string;
++        channel: number;
++    };
++
+     "bridge/request/action": {action: string; params?: Record<string, unknown>};
+ 
+     "bridge/response/action": GenericZdoResponse | ZclPayload | undefined;
+@@ -1035,6 +1045,7 @@ export type Zigbee2MQTTRequestEndpoints =
+     | "bridge/request/touchlink/factory_reset"
+     | "bridge/request/touchlink/scan"
+     | "bridge/request/touchlink/identify"
++    | "bridge/request/touchlink/invite"
+     | "bridge/request/action"
+     | "{friendlyNameOrId}/set"
+     | "{friendlyNameOrId}/set/{attribute}"
+@@ -1084,6 +1095,7 @@ export type Zigbee2MQTTResponseEndpoints =
+     | "bridge/response/touchlink/factory_reset"
+     | "bridge/response/touchlink/scan"
+     | "bridge/response/touchlink/identify"
++    | "bridge/response/touchlink/invite"
+     | "bridge/response/action";
+ 
+ export type Zigbee2MQTTRequest<T extends Zigbee2MQTTRequestEndpoints> = {
+diff --git a/lib/zigbee.ts b/lib/zigbee.ts
+index 68ec086..3aa9ce2 100644
+--- a/lib/zigbee.ts
++++ b/lib/zigbee.ts
+@@ -454,6 +454,10 @@ export default class Zigbee {
+         await this.#herdsman.touchlink.identify(ieeeAddr, channel);
+     }
+ 
++    async touchlinkInvite(ieeeAddr: string, channel: number): Promise<void> {
++        await this.#herdsman.touchlink.invite(ieeeAddr, channel);
++    }
++
+     async touchlinkScan(): Promise<{ieeeAddr: string; channel: number}[]> {
+         return await this.#herdsman.touchlink.scan();
+     }
+diff --git a/test/extensions/bridge.test.ts b/test/extensions/bridge.test.ts
+index 15073d7..f1555e9 100644
+--- a/test/extensions/bridge.test.ts
++++ b/test/extensions/bridge.test.ts
+@@ -3965,6 +3965,47 @@ describe("Extension: Bridge", () => {
+         );
+     });
+ 
++    it("Should allow to touchlink invite specific device", async () => {
++        mockMQTTPublishAsync.mockClear();
++        mockZHController.touchlink.invite.mockClear();
++        mockMQTTEvents.message("zigbee2mqtt/bridge/request/touchlink/invite", stringify({ieee_address: "0x1239", channel: 12}));
++        await flushPromises();
++        expect(mockZHController.touchlink.invite).toHaveBeenCalledTimes(1);
++        expect(mockZHController.touchlink.invite).toHaveBeenCalledWith("0x1239", 12);
++        expect(mockMQTTPublishAsync).toHaveBeenCalledWith(
++            "zigbee2mqtt/bridge/response/touchlink/invite",
++            stringify({data: {ieee_address: "0x1239", channel: 12}, status: "ok"}),
++            {},
++        );
++    });
++
++    it("Touchlink invite fails when payload is invalid", async () => {
++        mockMQTTPublishAsync.mockClear();
++        mockZHController.touchlink.invite.mockClear();
++        mockMQTTEvents.message("zigbee2mqtt/bridge/request/touchlink/invite", stringify({ieee_address: "0x1239"}));
++        await flushPromises();
++        expect(mockZHController.touchlink.invite).toHaveBeenCalledTimes(0);
++        expect(mockMQTTPublishAsync).toHaveBeenCalledWith(
++            "zigbee2mqtt/bridge/response/touchlink/invite",
++            stringify({data: {}, status: "error", error: "Invalid payload"}),
++            {},
++        );
++    });
++
++    it("Touchlink invite fails when herdsman rejects", async () => {
++        mockMQTTPublishAsync.mockClear();
++        mockZHController.touchlink.invite.mockClear();
++        mockZHController.touchlink.invite.mockRejectedValueOnce(new Error("Invite failed"));
++        mockMQTTEvents.message("zigbee2mqtt/bridge/request/touchlink/invite", stringify({ieee_address: "0x1239", channel: 12}));
++        await flushPromises();
++        expect(mockZHController.touchlink.invite).toHaveBeenCalledTimes(1);
++        expect(mockMQTTPublishAsync).toHaveBeenCalledWith(
++            "zigbee2mqtt/bridge/response/touchlink/invite",
++            stringify({data: {}, status: "error", error: "Invite failed"}),
++            {},
++        );
++    });
++
+     it("Should allow to touchlink factory reset (fails)", async () => {
+         mockMQTTPublishAsync.mockClear();
+         mockZHController.touchlink.factoryResetFirst.mockClear();
+diff --git a/test/mocks/zigbeeHerdsman.ts b/test/mocks/zigbeeHerdsman.ts
+index 6871470..57bdd72 100644
+--- a/test/mocks/zigbeeHerdsman.ts
++++ b/test/mocks/zigbeeHerdsman.ts
+@@ -1230,7 +1230,7 @@ export const mockController = {
+         return await Promise.resolve("reset");
+     }),
+     stop: vi.fn(),
+-    touchlink: {identify: vi.fn(), scan: vi.fn(), factoryReset: vi.fn(), factoryResetFirst: vi.fn()},
++    touchlink: {identify: vi.fn(), invite: vi.fn(), scan: vi.fn(), factoryReset: vi.fn(), factoryResetFirst: vi.fn()},
+     addInstallCode: vi.fn(),
+     permitJoin: vi.fn(),
+     getPermitJoin: vi.fn((): boolean => false),
