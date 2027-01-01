@@ -49,11 +49,11 @@ Motivation: the IKEA DUBBELKISEL LED driver (E2512) is Matter over Thread, but i
 | zigbee-herdsman | `src/controller/touchlink.ts`: `invite()` and pure crypto helpers. `src/controller/controller.ts`: passes the network info to Touchlink and forwards Touchlink cluster payloads to it. `test/controller.test.ts`: new tests for the invite, the announce and the crypto helpers. |
 | zigbee2mqtt | `lib/extension/bridge.ts`, `lib/zigbee.ts`, `lib/types/api.ts`: the `touchlink/invite` request. Tests in `test/extensions/bridge.test.ts`. |
 
-Patches: `zigbee-herdsman-touchlink-invite.patch` and `zigbee2mqtt-touchlink-invite.patch`. Made against zigbee-herdsman `d73d712` and zigbee2mqtt `11eb3b1`; they also apply to 11.2.0 and 2.14.3. Each patch is under the license of its project (zigbee-herdsman: MIT, zigbee2mqtt: GPL-3.0). Zigbee2MQTT has to be run with the patched zigbee-herdsman.
+Patches: `zigbee-herdsman-touchlink-invite.patch` and `zigbee2mqtt-touchlink-invite.patch`. Made against zigbee-herdsman `a9a1006` and zigbee2mqtt `11eb3b1`; pull request for zigbee-herdsman: https://github.com/Koenkk/zigbee-herdsman/pull/2026. Each patch is under the license of its project (zigbee-herdsman: MIT, zigbee2mqtt: GPL-3.0). Zigbee2MQTT has to be run with the patched zigbee-herdsman.
 
 **Testing:**
 - **Z2M:** all tests pass, with 100% coverage.
-- **Herdsman:** the 75 Touchlink tests pass, and the build and lint are clean. A few existing timer-based controller tests fail on and off, both with and without the change. They pass when run alone.
+- **Herdsman:** all tests pass, with 100% coverage. Build and lint are clean. (An earlier version of this patch left timers running in its own tests, which made one other controller test fail. Fixed.)
 
 **Not done:**
 - **Frontend:** no Invite button in the Touchlink page (separate windfront repo).

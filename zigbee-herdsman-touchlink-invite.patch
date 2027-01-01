@@ -594,7 +594,7 @@ index 91cc817..0c00a81 100644
          this.lock(true);
          try {
 diff --git a/test/controller.test.ts b/test/controller.test.ts
-index d62025d..e2c6f81 100755
+index 9e90725..f97c55e 100755
 --- a/test/controller.test.ts
 +++ b/test/controller.test.ts
 @@ -1,7 +1,8 @@
@@ -615,7 +615,7 @@ index d62025d..e2c6f81 100755
  import type {TCustomCluster} from "../src/controller/tstype";
  import type * as Models from "../src/models";
  import * as Utils from "../src/utils";
-@@ -1178,6 +1180,1206 @@ describe("Controller", () => {
+@@ -1178,6 +1180,1195 @@ describe("Controller", () => {
          });
      });
  
@@ -640,6 +640,7 @@ index d62025d..e2c6f81 100755
 +            mocksendZclFrameInterPANBroadcast.mockReset();
 +            mocksendZclFrameInterPANToIeeeAddr.mockReset();
 +            mockAdapterSendZdo.mockImplementation(originalSendZdo);
++            vi.clearAllTimers();
 +        });
 +
 +        const createScanResponsePayload = (
@@ -804,18 +805,6 @@ index d62025d..e2c6f81 100755
 +            expect(events.deviceJoined).toHaveLength(0);
 +            expect(Device.byIeeeAddr(target)).toBeUndefined();
 +        };
-+
-+        // A slow earlier test (24 h advance) can outlive its own timeout and keep advancing the fake clock in the
-+        // background, which breaks the exact timing checks below. Wait until the fake clock stands still.
-+        beforeAll(async () => {
-+            const {setTimeout: realSetTimeout} = await vi.importActual<typeof import("node:timers/promises")>("node:timers/promises");
-+            let previous = -1;
-+
-+            while (previous !== Date.now()) {
-+                previous = Date.now();
-+                await realSetTimeout(100);
-+            }
-+        }, 120000);
 +
 +        beforeEach(() => {
 +            mockAcceptJoiningDeviceHandler.mockClear();
